@@ -91,8 +91,8 @@ function vivo(){
   const b=[], base=v('base_licitud'), cat=v('categoria_dato'), ed=v('titulares'), t=$('#tercero_id'), op=t.options[t.selectedIndex];
   if(!base){b.push(['Alta','El Tratamiento carece de Base de Licitud.','Arts. 12 y 13 de la Ley N°&nbsp;21.719'])}
   if(!base&&cat==='Sensible')b.push(['Alta','Dato Sensible sin Base de Licitud que lo respalde.','Arts. 2 g y 16']);
-  if(ed==='Niños y Niñas (Menores de 14 años)'&&base!=='Consentimiento')b.push(['Alta','Datos de menores de 14 años sin Consentimiento de sus padres o representantes.','Art. 16 quáter']);
-  if(ed==='Adolescentes (14 a 17 años)'&&cat==='Sensible'&&base!=='Consentimiento')b.push(['Media','Datos Sensibles de Adolescentes: se debe verificar si existen menores de 16 años.','Art. 16 quáter']);
+  if(ed==='Niños y Niñas (Menores de 14 años)'&&base!=='Consentimiento'&&base!=='Obligación Legal')b.push(['Alta','Datos de menores de 14 años sin Consentimiento de sus padres o representantes.','Art. 16 quáter']);
+  if(ed==='Adolescentes (14 a 17 años)'&&cat==='Sensible'&&base!=='Consentimiento'&&base!=='Obligación Legal')b.push(['Media','Datos Sensibles de Adolescentes: se debe verificar si existen menores de 16 años.','Art. 16 quáter']);
   if(t.value){ if(op.dataset.contrato!=='1')b.push(['Media','El Tercero Receptor no tiene Contrato vigente.','']); if(op.dataset.clausula!=='1')b.push(['Media','El Contrato no tiene Cláusula de Supresión.','']); }
   if(!$('#plazo_meses').value)b.push(['Media','No se definió un Plazo de Conservación.','']);
   b.push(['Media','El Tratamiento aún no cuenta con Revisión de una persona.','Se completa al guardar y confirmar']);

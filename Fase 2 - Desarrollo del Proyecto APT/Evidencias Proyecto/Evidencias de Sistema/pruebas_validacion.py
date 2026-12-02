@@ -34,7 +34,7 @@ CASOS = [
     ("Niños menores de 14 años sin consentimiento", base(titulares="Niños y Niñas (Menores de 14 años)", base_licitud="Interés Legítimo"), "rojo", "menores de 14"),
     ("Niños menores de 14 años con consentimiento", base(titulares="Niños y Niñas (Menores de 14 años)", base_licitud="Consentimiento"), "verde", None),
     ("Adolescentes (14 a 17) con dato común", base(titulares="Adolescentes (14 a 17 años)"), "verde", None),
-    ("Adolescentes con dato sensible sin consentimiento", base(titulares="Adolescentes (14 a 17 años)", categoria_dato="Sensible", base_licitud="Obligación Legal"), "amarillo", "menores de 16"),
+    ("Adolescentes con dato sensible sin consentimiento", base(titulares="Adolescentes (14 a 17 años)", categoria_dato="Sensible", base_licitud="Interés Legítimo"), "amarillo", "menores de 16"),
     ("Tercero con contrato vencido", base(tercero_id=3, tercero_nombre="Nube Segura Hosting", contrato_vigente=0), "amarillo", "no tiene contrato"),
     ("Tercero sin cláusula de supresión", base(tercero_id=1, tercero_nombre="Head Hunter Andes SpA", clausula_supresion=0), "amarillo", "cláusula"),
     ("Plazo de conservación vencido", base(plazo_meses=1, fecha_inicio=(HOY - timedelta(days=200)).isoformat()), "rojo", "venció"),

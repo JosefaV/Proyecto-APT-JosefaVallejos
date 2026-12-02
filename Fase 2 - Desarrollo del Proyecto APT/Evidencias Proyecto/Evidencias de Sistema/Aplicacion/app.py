@@ -7,7 +7,8 @@ Qué hace en esta primera versión:
   /tratamiento/<id>       Detalle de un tratamiento, sus brechas y los botones de decisión
   /nuevo                  Formulario guiado para registrar un tratamiento nuevo
   /bitacora               Bitácora de acciones
-  /informe                Informe de seguimiento (imprimible / PDF)
+  /informe                Informe de seguimiento (pantalla / imprimible)
+  /informe.pdf            Informe de seguimiento generado como archivo PDF
 
 Idea clave: el software ORDENA, REVISA y RECUERDA, pero la persona DECIDE.
 Por eso confirmar una revisión o marcar una supresión son botones que SOLO se aplican
@@ -15,11 +16,12 @@ cuando alguien los pulsa, y cada uno deja una línea en la bitácora.
 
 Para ejecutarlo (desde la carpeta Aplicacion):   python app.py
 """
+import io
 import re
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
-from flask import Flask, render_template, redirect, url_for, request, abort, session
+from flask import Flask, render_template, redirect, url_for, request, abort, session, send_file
 
 CARPETA = Path(__file__).parent
 # La base de datos vive en la carpeta hermana "Base de Datos"
@@ -65,17 +67,17 @@ def analizar(t, hoy=None):
     #    - Menores de 14 años: se espera el consentimiento de sus padres o representantes.
     #    - Adolescentes (14-17): los datos comunes se tratan como en un adulto; los datos sensibles
     #      de menores de 16 años requieren consentimiento de sus padres, por eso se pide verificar.
-    if t["titulares"] == MENOR14 and t["base_licitud"] != "Consentimiento":
+    if t["titulares"] == MENOR14 and t["base_licitud"] not in ("Consentimiento", "Obligación Legal"):
         brechas.append(("Alta", "Datos de Niños y Niñas menores de 14 años sin Consentimiento de sus padres o representantes (Art. 16 quáter)."))
-    if t["titulares"] == ADOLESC and t["categoria_dato"] == "Sensible" and t["base_licitud"] != "Consentimiento":
+    if t["titulares"] == ADOLESC and t["categoria_dato"] == "Sensible" and t["base_licitud"] not in ("Consentimiento", "Obligación Legal"):
         brechas.append(("Media", "Datos Sensibles de Adolescentes: se debe verificar si existen menores de 16 años, quienes requieren el Consentimiento de sus padres o representantes (Art. 16 quáter)."))
 
     # 3) Terceros: contrato vigente y cláusula de supresión
     if t["tercero_id"]:
         if not t["contrato_vigente"]:
-            brechas.append(("Media", f"El Tercero Receptor «{t['tercero_nombre']}» no tiene Contrato vigente."))
+            brechas.append(("Media", f"El Tercero Receptor «{t['tercero_nombre']}» no tiene Contrato vigente (Art. 15 bis)."))
         if not t["clausula_supresion"]:
-            brechas.append(("Media", f"El Contrato con «{t['tercero_nombre']}» no tiene Cláusula de Supresión."))
+            brechas.append(("Media", f"El Contrato con «{t['tercero_nombre']}» no tiene Cláusula de Supresión (Art. 15 bis)."))
 
     # 4) Plazo de conservación
     supresion, dias = None, None
@@ -84,11 +86,11 @@ def analizar(t, hoy=None):
         dias = (supresion - hoy).days
         if not t["suprimido"]:
             if dias < 0:
-                brechas.append(("Alta", f"El Plazo de Conservación venció hace {-dias} días: corresponde la Supresión."))
+                brechas.append(("Alta", f"El Plazo de Conservación venció hace {-dias} días: corresponde la Supresión (Art. 3, letra c)."))
             elif dias <= 30:
-                brechas.append(("Media", f"El Plazo de Conservación vence en {dias} días."))
+                brechas.append(("Media", f"El Plazo de Conservación vence en {dias} días (Art. 3, letra c)."))
     else:
-        brechas.append(("Media", "No se definió un Plazo de Conservación."))
+        brechas.append(("Media", "No se definió un Plazo de Conservación (Art. 3, letra c)."))
 
     # 5) Revisión humana pendiente
     if not t["revisado_por"]:
@@ -104,22 +106,22 @@ def analizar(t, hoy=None):
 ETAPAS = [
  {"k": "recolectar", "n": 1, "nombre": "Recolectar", "icono": "bi-pencil-square",
   "pregunta": "Identificar qué datos se solicitan, con qué finalidad y bajo qué Base de Licitud.",
-  "ley": "Todo tratamiento requiere una finalidad determinada y una Base de Licitud (por ejemplo, Contrato o Consentimiento). Los datos de niños, niñas y adolescentes están sujetos a reglas especiales (Art. 16 quáter).",
+  "ley": "Todo tratamiento requiere una finalidad determinada y una Base de Licitud (por ejemplo, Contrato o Consentimiento). Los datos de niños, niñas y adolescentes están sujetos a reglas especiales (Art. 16 quáter), salvo que la ley autorice o mande expresamente su tratamiento.",
   "revisa": "Que cada tratamiento cuente con finalidad, Base de Licitud y, cuando corresponda, el Consentimiento de los padres o representantes.",
   "tu": "Registrar cada actividad que utilice Datos Personales y completar su Base de Licitud."},
  {"k": "compartir", "n": 2, "nombre": "Usar y Compartir", "icono": "bi-people",
   "pregunta": "Determinar quién utiliza los datos y con qué terceros se comparten.",
-  "ley": "Cuando un tercero (proveedor o encargado) trata los datos, debe existir un Contrato vigente que le exija resguardarlos y suprimirlos al término de la relación.",
+  "ley": "Cuando un tercero (proveedor o encargado) trata los datos, debe existir un Contrato vigente que le exija resguardarlos y suprimirlos o devolverlos al término del encargo (Art. 15 bis).",
   "revisa": "Que cada Tercero Receptor tenga Contrato vigente y Cláusula de Supresión.",
   "tu": "Solicitar o renovar el Contrato e incorporar la Cláusula de Supresión."},
  {"k": "conservar", "n": 3, "nombre": "Conservar", "icono": "bi-clock-history",
   "pregunta": "Establecer por cuánto tiempo se conservan los datos.",
-  "ley": "Los datos solo pueden conservarse durante el tiempo necesario para cumplir su finalidad.",
+  "ley": "Los datos solo pueden conservarse durante el tiempo necesario para cumplir su finalidad (Art. 3, letra c).",
   "revisa": "Que cada tratamiento tenga un Plazo de Conservación definido y se calcule el tiempo restante.",
   "tu": "Definir el Plazo de Conservación en meses y monitorear los plazos próximos a vencer."},
  {"k": "suprimir", "n": 4, "nombre": "Suprimir", "icono": "bi-trash3",
   "pregunta": "Verificar la supresión de los datos una vez vencido el plazo.",
-  "ley": "Vencido el plazo, los datos deben suprimirse o anonimizarse.",
+  "ley": "Vencido el plazo, los datos deben suprimirse o anonimizarse (Art. 3, letra c).",
   "revisa": "Qué tratamientos cumplieron su plazo y aún no han sido suprimidos.",
   "tu": "Eliminar los datos y registrar la acción con Marcar como Suprimido, lo que queda en la Bitácora de Decisiones."},
  {"k": "revisar", "n": 5, "nombre": "Revisar", "icono": "bi-person-check",
@@ -428,9 +430,8 @@ def nuevo():
     return render_template("nuevo.html", areas=areas, terceros=terceros, categorias=CATEGORIAS, grupos=GRUPOS,
                            edades=EDADES, bases=BASES, errores=errores, d=datos, hoy=date.today().isoformat())
 
-@app.route("/informe")
-def informe():
-    """Informe de Seguimiento: foto del estado de cumplimiento, lista para imprimir o guardar como PDF."""
+def datos_informe():
+    """Reúne los datos del Informe de Seguimiento. Los usan la pantalla (/informe) y el PDF (/informe.pdf)."""
     filas = cargar_filas()
     filas.sort(key=lambda x: (ORDEN[x["semaforo"]], x["t"]["id"]))
     total = len(filas)
@@ -451,8 +452,35 @@ def informe():
         movs = con.execute("""SELECT b.*, t.actividad FROM bitacora b
                               LEFT JOIN tratamiento t ON t.id = b.tratamiento_id ORDER BY b.id DESC LIMIT 8""").fetchall()
     con.close()
-    return render_template("informe.html", ciclo=resumen_ciclo(filas, suprimidos), filas=filas, total=total, cuenta=cuenta, resumen=resumen,
-                           pendientes=pendientes, suprimidos=suprimidos, movs=movs, hoy=date.today())
+    return dict(ciclo=resumen_ciclo(filas, suprimidos), filas=filas, total=total, cuenta=cuenta, resumen=resumen,
+                pendientes=pendientes, suprimidos=suprimidos, movs=movs, hoy=date.today())
+
+def pdf_disponible():
+    try:
+        import reportlab  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+@app.route("/informe")
+def informe():
+    """Informe de Seguimiento: foto del estado de cumplimiento (pantalla, impresión o PDF)."""
+    return render_template("informe.html", pdf_ok=pdf_disponible(), **datos_informe())
+
+@app.route("/informe.pdf")
+def informe_pdf():
+    """Genera el Informe de Seguimiento como archivo PDF, listo para entregar a una auditoría o a la Agencia."""
+    if not pdf_disponible():
+        return ("Para generar el PDF falta instalar la librería reportlab (pip install reportlab). "
+                "Mientras tanto, usa «Imprimir o Guardar como PDF» en el Informe."), 503
+    from informe_pdf import construir_pdf
+    area = None
+    if session.get("rol") == "area":
+        con = conectar(); area = con.execute("SELECT nombre FROM area WHERE id = ?", (session.get("area_id", 1),)).fetchone(); con.close()
+    datos = datos_informe()
+    pdf = construir_pdf(datos, area["nombre"] if area else None, titulo, fecha, que_hacer)
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
+                     download_name=f"Informe_de_Seguimiento_{datos['hoy'].isoformat()}.pdf")
 
 @app.route("/bitacora")
 def bitacora():
@@ -467,4 +495,4 @@ if __name__ == "__main__":
         print("No encuentro la base de datos en:", RUTA_BD)
         print("Primero ejecuta crear_bd.py dentro de la carpeta 'Base de Datos'.")
     else:
-        app.run(host="127.0.0.1", port=5000, debug=False)
+        app.run(debug=True)

@@ -22,6 +22,12 @@ if errorlevel 1 (
   )
 )
 
+%PY% -c "import reportlab" >nul 2>&1
+if errorlevel 1 (
+  echo Instalando la libreria para generar el PDF del Informe...
+  %PY% -m pip install reportlab
+)
+
 if not exist "Base de Datos\transparenta.db" (
   echo Creando la base de datos por primera vez...
   pushd "Base de Datos"
